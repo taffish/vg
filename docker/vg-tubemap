@@ -14,7 +14,52 @@ import tempfile
 import time
 import urllib.request
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from runtime_safety import Directory, identity, remove_owned
+
 ROOT = Path('/opt/vg/tubemap')
+
+def emit(message, error=False):
+    """A closed terminal must not interrupt supervision or cleanup."""
+    stream = sys.stderr if error else sys.stdout
+    try:
+        pending = memoryview((message + '\n').encode('utf-8', errors='replace'))
+        while pending:
+            pending = pending[os.write(stream.fileno(), pending):]
+        return True
+    except (OSError, ValueError):
+        return False
+
+def group_alive(process):
+    process.poll()
+    try:
+        os.killpg(process.pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+
+def stop_group(process):
+    if process is None:
+        return
+    if process.pid <= 1:
+        raise RuntimeError('invalid owned process group')
+    for sig, grace in [(signal.SIGTERM, 3), (signal.SIGKILL, 5)]:
+        if not group_alive(process):
+            process.wait(timeout=1)
+            return
+        try:
+            os.killpg(process.pid, sig)
+        except ProcessLookupError:
+            process.wait(timeout=1)
+            return
+        deadline = time.monotonic() + grace
+        while time.monotonic() < deadline:
+            if not group_alive(process):
+                process.wait(timeout=1)
+                return
+            time.sleep(.05)
+    raise RuntimeError('owned process group did not stop within deadline')
+
 def main():
     p = argparse.ArgumentParser(description='Sequence Tube Map browser GUI for VG; local files, private scratch, Ctrl-C to stop.')
     p.add_argument('--data-dir',help='existing trusted graph/index directory; no writes to inputs')
@@ -41,15 +86,20 @@ def main():
             stopped[0] = sig
     for sig in (signal.SIGINT,signal.SIGTERM,signal.SIGHUP):
         signal.signal(sig,on_signal)
-    session = Path(tempfile.mkdtemp(prefix='taf-vg-gui-'))
+    session = Path(tempfile.mkdtemp(prefix='taf-vg-gui-')).resolve()
     session.chmod(0o700)
+    owner = Directory(session.parent)
+    session_owner = Directory(session)
+    session_identity = identity(session.stat())
     process = None
     code = 1
     host_port = os.environ.get('TAFFISH_VG_GUI_PORT',str(a.port))
     token = secrets.token_hex(24)
     log = session/'server.log'
-    print(f'vg-tubemap starting\nHost URL: http://127.0.0.1:{host_port}\nSSH: ssh -N -L {host_port}:127.0.0.1:{host_port} USER@HOST\nCtrl-C to stop; TERM also supported\nLog: {log}',flush=True)
+    cleanup_errors = []
     try:
+        if not emit(f'vg-tubemap starting\nHost URL: http://127.0.0.1:{host_port}\nSSH: ssh -N -L {host_port}:127.0.0.1:{host_port} USER@HOST\nCtrl-C to stop; TERM also supported\nLog: {log}'):
+            raise RuntimeError('starting output unavailable')
         for name in ['uploads','tmp','downloads','data']:
             (session/name).mkdir(mode=0o700)
         if data is None:
@@ -92,39 +142,50 @@ def main():
                         assert isinstance(json.load(response)['files'],list)
                     with opener.open(f'http://127.0.0.1:{a.port}/',timeout=2) as response:
                         assert b'<html' in response.read()
-                    print(f'vg-tubemap ready: http://127.0.0.1:{host_port}',flush=True)
+                    if not emit(f'vg-tubemap ready: http://127.0.0.1:{host_port}'):
+                        raise RuntimeError('ready output unavailable')
                     ready = True
                 if not ready and time.monotonic()>deadline:
                     raise RuntimeError('readiness timeout: Node/HTTP/WebSocket/watch not ready')
                 time.sleep(0.05)
         code = 128+stopped[0]
     except (OSError,ValueError,RuntimeError,AssertionError) as error:
-        print('vg-tubemap failed: '+str(error),file=sys.stderr,flush=True)
-        if log.exists():
-            print(log.read_text(errors='replace')[-8000:],file=sys.stderr,flush=True)
+        emit('vg-tubemap failed: '+str(error), error=True)
+        try:
+            session_owner.check()
+            fd = os.open('server.log', os.O_RDONLY | os.O_NOFOLLOW, dir_fd=session_owner.fd)
+            with os.fdopen(fd, 'rb') as diagnostic:
+                diagnostic.seek(0, os.SEEK_END)
+                diagnostic.seek(max(0, diagnostic.tell() - 8000))
+                emit(diagnostic.read().decode(errors='replace'), error=True)
+        except FileNotFoundError:
+            pass
+        except OSError as log_error:
+            emit('vg-tubemap diagnostic preserved: '+str(log_error), error=True)
     finally:
         if stopped[0]:
             code = 128+stopped[0]
-            print('vg-tubemap stopping: '+signal.Signals(stopped[0]).name,flush=True)
-        if process is not None and process.pid>1:
-            # 唯一本轮 Popen(start_new_session) 的 PGID；连同 vg grandchildren 限时回收。
-            try: os.killpg(process.pid,signal.SIGTERM)
-            except ProcessLookupError: pass
-            deadline = time.monotonic()+3
-            while time.monotonic()<deadline:
-                process.poll()
-                try: os.killpg(process.pid,0)
-                except ProcessLookupError: break
-                time.sleep(.05)
-            else:
-                try: os.killpg(process.pid,signal.SIGKILL)
-                except ProcessLookupError: pass
-            process.wait(timeout=5)
-        shutil.rmtree(session)
-        print('vg-tubemap stopped; private session removed',flush=True)
+            emit('vg-tubemap stopping: '+signal.Signals(stopped[0]).name)
+        try:
+            stop_group(process)
+        except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+            cleanup_errors.append('process cleanup: '+str(error))
+        # Never delete diagnostics while an unconfirmed child may still use them.
+        if not cleanup_errors:
+            try:
+                remove_owned(owner, session.name, session_identity)
+            except OSError as error:
+                cleanup_errors.append('session cleanup: '+str(error))
+        if cleanup_errors:
+            emit('vg-tubemap cleanup failed; preserved '+str(session)+': '+ '; '.join(cleanup_errors), error=True)
+            code = code or 1
+        elif not emit('vg-tubemap stopped; private session removed'):
+            code = code or 1
+        session_owner.close()
+        owner.close()
     return code
 
 if __name__ == '__main__':
     try: sys.exit(main())
     except (OSError,ValueError) as error:
-        print('vg-tubemap: '+str(error),file=sys.stderr); sys.exit(1)
+        emit('vg-tubemap: '+str(error),error=True); sys.exit(1)

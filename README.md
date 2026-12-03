@@ -1,20 +1,20 @@
 # vg
 
-`vg` packages **VG 1.78.0-r1** for TAFFISH, with the official optional
+`vg` packages **VG 1.79.0-r1** for TAFFISH, with the official optional
 Sequence Tube Map browser service at a fixed, separately identified commit.
 
 - Command: `taf-vg`; kind: `tool`.
 - Packaging license: Apache-2.0. VG and Tube Map: MIT; dependencies retain their licenses.
-- Upstream: [VG v1.78.0](https://github.com/vgteam/vg/releases/tag/v1.78.0).
-- Install after publication: `taf install taf-vg-v1.78.0-r1`.
+- Upstream: [VG v1.79.0](https://github.com/vgteam/vg/releases/tag/v1.79.0).
+- Install after publication: `taf install taf-vg-v1.79.0-r1`.
 - This working candidate is not evidence that the release is published.
 
 ## What This App Packages
 
 The unmodified official VG multiarch runtime is pinned to OCI index
-`sha256:febc2401166d4acd81cbf07d89158feccee8c13de70613f72e641d48ceea4ca8`.
-The VG tag resolves to `315509da9be8a4ca7c94631b471d0d835dbd7a33`;
-runtime reports `vg version v1.78.0 "Sharptooth"`. This is a stable release, not a prerelease.
+`sha256:fb01faf2c4da8fa1c6a1098ee3223513057975df4dec8a00fad429003695f210`.
+The VG tag resolves to `df30c430b40796af84176eed400fac4f481973e7`;
+runtime reports `vg version v1.79.0 "Rooter"`. This is a stable release, not a prerelease.
 
 [Sequence Tube Map](https://github.com/vgteam/sequenceTubeMap) is the official
 optional companion, fixed at `33b7a7e5df9f8052974ef8e6c689a031dac6e2c9`.
@@ -52,7 +52,7 @@ R/Julia/site-specific benchmarking environments are not installed or validated.
 - Original notices and their inventories live under /opt/vg/share/licenses
   and /opt/vg/tubemap/licenses. Full VG release source (including submodules)
   and the Tube Map source archive are retained under /opt/vg/share/sources.
-  Their approximately 218 MB compressed payload is intentional source/provenance
+  Their compressed payload is intentional source/provenance
   material, not disposable download cache.
 - Image size measurements and runtime provider checks are recorded in release.md.
   Official-base layers are retained; deleting files in a later layer would not
@@ -67,7 +67,7 @@ taf-vg vg construct -r reference.fa -v variants.vcf.gz > graph.vg
 taf-vg vg convert -g -x graph.gfa > graph.xg
 taf-vg vg stats -z graph.xg
 taf-vg vg paths -x graph.xg -L
-taf-vg vg viz -x graph.xg -o graph.svg
+taf-vg vg unitigs -k 31 -g unitigs.gaf graph.gbz > unitigs.fa
 taf-vg samtools --version
 ```
 
@@ -77,7 +77,7 @@ Wrapper `--help`, `--version` and `--compile` are TAFFISH-level operations.
 Use matching coordinate systems and graph/index identities. Write derived
 indexes, alignments, calls and visualizations to a writable project directory.
 
-TAFFISH 0.11 reparses command arguments. Preserve literal inner quotes for a
+TAFFISH command mode reparses arguments. Preserve literal inner quotes for a
 space-containing value or a `sh -c` program, for example
 `taf-vg vg paths -x "'output graph.xg'" -L` and
 `taf-vg sh -c "'gzip -dc /vg-resource/graph.gfa.gz | vg convert -g -x -'"`.
@@ -122,8 +122,15 @@ prints starting, URL, SSH, Ctrl-C and its private log before launching Node;
 ready requires upstream HTTP/WebSocket/watch initialization plus live HTTP/API.
 A component exit is an error with a log tail. Ctrl-C returns 130; TERM returns
 143 through the attached runtime-client path (Apptainer: the foreground process
-group). Terminal hangup is also handled for cleanup; standalone HUP returns 129.
-It cleans its owned process group and unique scratch directory with bounded waits. This is foreground use,
+group). If the output pipe is closed, Docker/Podman may instead return their own
+broken-pipe error (observed 1/126); the independently observed helper still
+returns 143 on TERM and cleans its session. Keep the foreground terminal open
+for normal use. Terminal hangup is handled for cleanup; standalone HUP returns 129.
+It cleans its owned process group and unique scratch directory with bounded waits.
+Closed output pipes do not bypass cleanup. If process termination or directory
+identity/removal cannot be confirmed, it fails and preserves the session for
+diagnosis; it never reports successful removal in that case. Parent-directory
+replacement and symlink traversal are refused. This is foreground use,
 not a promise that killing only an outer launcher PID acts as a service manager.
 
 Uploads, request chunks and URL cache live in a mode-0700 temporary session,
@@ -175,7 +182,9 @@ verified without writes; conflicting content is never overwritten. The persisten
 ownership when the process exits. Legacy per-member .ID.lock directories require
 owner inspection before manual recovery; they are not silently deleted.
 INT/TERM/HUP stop the owned download child and remove only the owned staging
-path, never an old or newly promoted member. Interrupted partials are retained;
+identity, never an old staging directory or newly promoted member. Parent
+replacement fails safely without traversing its replacement; inspect the error
+and preserve the original directory for recovery. Interrupted partials are retained;
 empty and nonempty partials are resumed on explicit retry. A completed but wrong
 partial fails checksum verification and is retained for diagnosis. Quarantine
 only that verified-bad partial before retrying; never delete installed members. Allow about twice the payload
@@ -225,13 +234,19 @@ data. Project-specific binary indexes remain explicitly version-bound user input
 
 ## Version Migration and Troubleshooting
 
-- 1.78.0 deprecates `vg viz` (still available); prefer Tube Map for interactive viewing.
+- 1.79.0 removes `vg viz`; use Tube Map for interactive viewing and SVG export.
+- `vg unitigs` exports FASTA plus optional GAF from a GBZ graph; `vg dedup`
+  deduplicates graph sequence. Use the upstream subcommand help for parameters.
+- `vg giraffe-server` reads framed requests on stdin and emits GAF on stdout;
+  it is an index-reusing CLI, not an HTTP service or an additional GUI.
+- Giraffe replaces `--output-basename` with `--output-file`/`-O`; older uses of
+  `-O` for `--no-dp` must use the long option. Check scripts before migration.
 - SAM/BAM M5 checksums are no longer calculated or checked upstream; do not rely
   on the old M5 behavior for independent input identity verification.
 - Since 1.77, surject requires explicit -i for paired reads or -U for forced unpaired.
 - giraffe --min-chains is renamed --target-alignment-attempts; chain is removed.
   mcmc/genotype are deprecated; snarls --pathnames is removed.
-- GBZ v3 can be read; output defaults and index compatibility follow upstream.
+- GBZ v4 and haplotype index v7 are introduced; output defaults and compatibility follow upstream.
   pack/call require the same graph representation, not just equivalent paths.
 - Empty GUI: check the local ready/log output, graph format and selected region;
   use --data-dir for large files, not browser upload.
@@ -245,17 +260,12 @@ data. Project-specific binary indexes remain explicitly version-bound user input
 
 ## Testing and Publication Boundary
 
-The 1.78.0-r1 candidate passed native root-context builds on amd64 (xjp) and
-arm64 (Docker Desktop Linux VM), with current image identities in release.md.
-Docker and Podman passed fresh/offline normal and read-only-root exact probes
-on both architectures; the same amd64 OCI passed as a real read-only Apptainer
-SIF. Real wrappers passed CLI, persistent output, resource negative/recovery/
-idempotence, and GUI startup/ready INT/TERM checks on all five combinations.
-Browser rendering, help, display controls and SVG download were checked at
-1280x720 and 768x900; both native images have identical frontend assets.
-ARM64 Apptainer is not separately validated; the native platform and backend
-axes are separate, not a claim that all six combinations were tested.
-No backend exception was used. Detailed receipts and image sizes are in release.md.
+The 1.79.0-r1 candidate passed native root-context builds and final-image
+validation: ARM64 Docker/Podman and xjp amd64 Docker/Podman/Apptainer.
+The 312 exact checks, 160 real-wrapper checks, resource failure/recovery tests,
+GUI lifecycle tests, ordinary-user permissions and browser SVG export passed.
+Only receipts tied to the final image identities in release.md count toward
+acceptance; results from an earlier candidate are not substituted.
 Only synthetic engineering fixtures are used; tests do not validate scientific
 accuracy, clinical use, complete HPRC datasets or production performance.
 The existing canonical Action matches a fresh taf new --tool --docker template
@@ -268,23 +278,16 @@ For a source checkout, build and run the generated wrapper:
 ```sh
 taf build
 TAFFISH_CONTAINER_BACKEND=docker TAFFISH_VG_GUI=1 TAFFISH_VG_GUI_PORT=8300 \
-  ./target/taf-vg-v1.78.0-r1 vg-tubemap
+  ./target/taf-vg-v1.79.0-r1 vg-tubemap
 ```
 
 Use `podman` or `apptainer` in the same backend selector on native Linux.
-Do not use the development `taf run` command for this long-running service:
-the tested TAFFISH 0.11 path buffered startup output until the service exited.
-The diagnostic explicitly stopped its own container; it does not certify
-development-launcher signal management. That path is not a supported GUI launch
-method. Installed users use `taf-vg`; no local build is needed.
-
-For short CLI development, `taf run` can generate a named output file in
-writable project storage, but its tested TAFFISH 0.11 stdout capture is not
-binary-safe: streaming XG to the host produced a UTF-8 decoding error.
-Use the generated target wrapper (or installed `taf-vg`) for binary stdout.
-Both explicit file generation and binary streaming through the generated
-wrapper were verified with the same synthetic graph; this is a development
-launcher limitation, not a VG format or installed-wrapper failure.
+The supported GUI and binary-stdout paths are the generated wrapper or installed
+`taf-vg`. A separate TAFFISH 0.12.0 developer-launcher audit reproduced binary
+stdout decoding failure and buffered GUI startup output; Ctrl-C left its test
+container running until explicitly stopped. Do not use `taf run` for these paths.
+Installed users need no local build. These are developer-launcher limitations,
+not failures of the verified installed/generated wrapper.
 
 ## License and Citation
 

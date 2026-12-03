@@ -14,7 +14,7 @@ for path in sorted(source.rglob('*')):
         out.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(path,out)
         inventory.append(dict(file=str(rel),sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
-for required in ['LICENSE','deps/htslib/LICENSE','deps/cairo/COPYING','deps/pixman/COPYING','deps/elfutils/COPYING-LGPLV3','deps/raptor/NOTICE']:
+for required in ['LICENSE','deps/htslib/LICENSE','deps/sublinear-Li-Stephens/LICENSE','deps/elfutils/COPYING-LGPLV3','deps/raptor/NOTICE']:
     assert (dest/required).is_file(),required
 (dest/'inventory.json').write_text(json.dumps(inventory,indent=2)+'\n')
 print('VG source notice files:',len(inventory))

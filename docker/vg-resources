@@ -15,6 +15,8 @@ import tempfile
 import time
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from runtime_safety import Directory, identity, remove_owned
 code = Path(__file__).resolve().parent
 if not (code / 'resource_validation.py').is_file():
     code = code.parent / 'src'
@@ -32,13 +34,13 @@ def interrupt(signum, frame):
 
 SIGNALS = {signal.SIGINT, signal.SIGTERM, signal.SIGHUP}
 
-def download(command):
+def download(command, pass_fds=()):
     # Register the owned child before delivery of a pending interrupt.
     previous = signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
     child = None
     try:
         try:
-            child = subprocess.Popen(command, start_new_session=True,
+            child = subprocess.Popen(command, start_new_session=True, pass_fds=pass_fds,
                 preexec_fn=lambda: signal.pthread_sigmask(signal.SIG_SETMASK, previous))
         finally:
             signal.pthread_sigmask(signal.SIG_SETMASK, previous)
@@ -52,7 +54,7 @@ def download(command):
                 child.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 child.kill()
-                child.wait()
+                child.wait(timeout=5)
 
 def promote(stage, target):
     # Linux no-replace rename also refuses an empty directory created in a race.
@@ -62,6 +64,15 @@ def promote(stage, target):
         raise OSError(err, os.strerror(err), str(target))
 
 def install(a):
+    # Resolve an explicit root link once; all later operations retain that identity.
+    try:
+        physical = Path(a.resource_root).resolve(strict=True)
+    except FileNotFoundError:
+        raise ValueError('--resource-root must exist as an actual writable host-bound directory') from None
+    with Directory(physical) as owner:
+        return install_in(a, owner)
+
+def install_in(a, owner):
     rid = a.resource
     if not re.fullmatch('[A-Za-z0-9][A-Za-z0-9_.-]*', rid):
         raise ValueError('choose a safe explicit resource ID')
@@ -74,11 +85,11 @@ def install(a):
             raise ValueError('local-* requires --source, --sha256, --assembly, --license-note')
         item = dict(kind='gfa-gzip', assembly=a.assembly, bytes=source.stat().st_size,
                     sha256=a.sha256, license=a.license_note, origin=source.name)
-    root = Path(a.resource_root).resolve()
+    root = owner.access()
     target = root / rid
     required = 2 * item['bytes'] + 67108864
     if a.dry_run:
-        print(json.dumps(dict(resource=rid, source=item, target=str(target),
+        print(json.dumps(dict(resource=rid, source=item, target=str(owner.path / rid),
                               required_free_bytes=required, network_opt_in=a.allow_network), indent=2))
         return
     if target.exists() or target.is_symlink():
@@ -94,7 +105,8 @@ def install(a):
     legacy = root / ('.' + rid + '.lock')
     if legacy.exists() or legacy.is_symlink():
         raise ValueError('legacy lock exists; inspect its owner before recovery: ' + str(legacy))
-    fd = os.open(root / '.vg-resources.lock', os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    owner.check()
+    fd = os.open('.vg-resources.lock', os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600, dir_fd=owner.fd)
     with os.fdopen(fd, 'w') as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -122,15 +134,17 @@ def install(a):
                 download(['curl', '--fail', '--location', '--proto', '=https', '--proto-redir', '=https',
                     '--retry', '3', '--connect-timeout', '30', '--max-time', '21600',
                     '--speed-time', '60', '--speed-limit', '1024',
-                    '--continue-at', '-', '--output', str(source), item['url']])
+                    '--continue-at', '-', '--output', str(source), item['url']], pass_fds=(owner.fd,))
         if not source.is_file() or source.stat().st_size != item['bytes'] or digest(source) != item['sha256']:
             raise ValueError('size/checksum mismatch; no promotion, retained partial for diagnosis')
         header(source)
         stage = None
+        stage_identity = None
         try:
             previous = signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
             try:
                 stage = Path(tempfile.mkdtemp(prefix='.' + rid + '.stage-', dir=root))
+                stage_identity = identity(stage.stat())
             finally:
                 signal.pthread_sigmask(signal.SIG_SETMASK, previous)
             shutil.copyfile(source, stage / 'graph.gfa.gz')
@@ -144,13 +158,18 @@ def install(a):
                 path.chmod(0o644)
             verify(stage, rid)
             stage.chmod(0o755)
-            promote(stage, target)
-            stage = None
-            print('installed resource=' + rid + ' root=' + str(target), flush=True)
+            owner.check()
+            previous = signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
+            try:
+                promote(stage, target)
+                stage = None
+            finally:
+                signal.pthread_sigmask(signal.SIG_SETMASK, previous)
+            print('installed resource=' + rid + ' root=' + str(owner.path / rid), flush=True)
         finally:
             # The exact owned stage path never becomes the installed target path.
-            if stage is not None and stage.exists():
-                shutil.rmtree(stage)
+            if stage is not None:
+                remove_owned(owner, stage.name, stage_identity)
 
 def main():
     p = argparse.ArgumentParser(description='Fixed shared GFA members; explicit download/import, never automatic analysis downloads.')
@@ -187,6 +206,6 @@ if __name__ == '__main__':
         print('vg-resources: stopping: ' + signal.Signals(error.signum).name +
               '; old members unchanged; download partial retained', file=sys.stderr, flush=True)
         sys.exit(128 + error.signum)
-    except (ValueError, OSError, KeyError, EOFError) as error:
+    except (ValueError, OSError, KeyError, EOFError, subprocess.TimeoutExpired) as error:
         print('vg-resources: ' + str(error), file=sys.stderr)
         sys.exit(1)

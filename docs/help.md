@@ -1,4 +1,4 @@
-vg 1.78.0-r1
+vg 1.79.0-r1
 
 Purpose:
   VG variation-graph CLI, plus an optional Sequence Tube Map browser GUI.
@@ -16,9 +16,9 @@ Common tasks (run in a writable project directory):
   taf-vg vg convert -g -x graph.gfa > graph.xg
   taf-vg vg stats -z graph.xg
   taf-vg vg paths -x graph.xg -L
-  taf-vg vg viz -x graph.xg -o graph.svg
+  taf-vg vg unitigs -k 31 -g unitigs.gaf graph.gbz > unitigs.fa
   Inputs: matching FASTA/VCF coordinates, graph paths and compatible indexes.
-  Outputs: graph/index files, path lists, or an SVG; use explicit output paths.
+  Outputs: graph/index files, path lists, FASTA/GAF; use explicit output paths.
   For map/call tasks, read the subcommand help and keep all indexes from one graph.
 
 Open the GUI (built-in synthetic graph; no dataset download):
@@ -75,7 +75,8 @@ Immediate notes:
   GPU/device access is not needed. GUI bind paths must contain trusted files,
   without symlinks. Never serve private genomic data to untrusted clients.
   VG 1.77 surject requires -i for paired input or -U for forced unpaired input.
-  VG 1.78 deprecates viz; use Tube Map for interactive viewing.
+  VG 1.79 removes viz; use Tube Map for viewing and SVG export.
+  Giraffe output now uses --output-file/-O, not --output-basename.
   pack/call must use the same graph and indexes, not merely matching filenames.
 
 More help:

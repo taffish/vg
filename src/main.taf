@@ -87,5 +87,5 @@ taf_vg_apptainer_mount_args=
 if test -n "$taf_vg_mount_args"; then
     taf_vg_apptainer_mount_args="--bind=${taf_vg_mount_args#--volume=}"
 fi
-<taf-app:container:ghcr.io/taffish/vg:1.78.0-r1$@[docker/podman: --init $(taf_vg_gui_args docker) ${taf_vg_mount_args:+"$taf_vg_mount_args"}][docker: --user=$(id -u):$(id -g)][podman: --userns=keep-id --user=$(id -u):$(id -g)][apptainer: $(taf_vg_gui_args apptainer) ${taf_vg_apptainer_mount_args:+"$taf_vg_apptainer_mount_args"}]>
+<taf-app:container:ghcr.io/taffish/vg:1.79.0-r1$@[docker/podman: --init $(taf_vg_gui_args docker) ${taf_vg_mount_args:+"$taf_vg_mount_args"}][docker: --user=$(id -u):$(id -g)][podman: --userns=keep-id --user=$(id -u):$(id -g)][apptainer: $(taf_vg_gui_args apptainer) ${taf_vg_apptainer_mount_args:+"$taf_vg_apptainer_mount_args"}]>
 vg ::*ARGV*::

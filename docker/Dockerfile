@@ -1,7 +1,7 @@
-ARG VG_VERSION=1.78.0
+ARG VG_VERSION=1.79.0
 # Digests/checksums identify upstream bytes, not permanent hosting guarantees.
 # On registry/release removal, recheck the official release; never disable verification.
-ARG VG_UPSTREAM_IMAGE=quay.io/vgteam/vg@sha256:febc2401166d4acd81cbf07d89158feccee8c13de70613f72e641d48ceea4ca8
+ARG VG_UPSTREAM_IMAGE=quay.io/vgteam/vg@sha256:fb01faf2c4da8fa1c6a1098ee3223513057975df4dec8a00fad429003695f210
 ARG NODE_IMAGE=mirror.gcr.io/library/node@sha256:83f487e0a63425e5b4d146fb5e5be574bcbe1b7b843d3ebafdd95eaf7767a7e5
 FROM ${NODE_IMAGE} AS node
 FROM ${VG_UPSTREAM_IMAGE} AS gui-build
@@ -38,7 +38,7 @@ FROM ${VG_UPSTREAM_IMAGE} AS source-material
 USER root
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ARG VG_VERSION
-ARG VG_SOURCE_SHA256=2462a063cfdeeef328fb8053d8f1b140fc6b0039a88f3b4a74d8ab7f0b610bc0
+ARG VG_SOURCE_SHA256=610c6933195c9512d4b16f64e8ffbdd39dddc180b513ae4a623dc95158180b51
 RUN set -eux; \
     mkdir -p /out/sources /out/licenses/vg-dependencies /unpack; \
     curl -fL --retry 3 --connect-timeout 30 --max-time 1800 \
@@ -52,7 +52,7 @@ RUN python3 /unpack/collect-vg-notices.py
 FROM ${VG_UPSTREAM_IMAGE}
 ARG VG_VERSION
 ARG VG_UPSTREAM_IMAGE
-ARG VG_TAG_COMMIT=315509da9be8a4ca7c94631b471d0d835dbd7a33
+ARG VG_TAG_COMMIT=df30c430b40796af84176eed400fac4f481973e7
 USER root
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 LABEL org.opencontainers.image.title="TAFFISH vg with Sequence Tube Map" \
@@ -67,7 +67,7 @@ COPY --from=source-material /out/ /opt/vg/share/
 COPY docker/licenses/vg-LICENSE /opt/vg/share/licenses/vg/LICENSE
 COPY docker/testdata/ /opt/vg/share/testdata/
 COPY docker/tubemap-launch.mjs /opt/vg/tubemap/tubemap-launch.mjs
-COPY docker/vg-tubemap docker/vg-resources /usr/local/bin/
+COPY docker/vg-tubemap docker/vg-resources docker/runtime_safety.py /usr/local/bin/
 COPY src/resource_validation.py src/resource-catalog.json /usr/local/bin/
 COPY src/resource-catalog.json /opt/vg/share/resource-catalog.json
 RUN set -eux; \
@@ -81,21 +81,19 @@ RUN set -eux; \
     test -s /opt/vg/tubemap/exampleData/taffish/tiny.xg; \
     printf '%s\n' "version=${VG_VERSION}" "tag=v${VG_VERSION}" "tag_commit=${VG_TAG_COMMIT}" \
       "upstream_manifest=${VG_UPSTREAM_IMAGE#*@}" "github_release_prerelease_at_packaging=false" \
-      "upstream_amd64_manifest=sha256:7a88081b74cad8918aca178c35c204c4daa53c3e2d59d4aca7efe970c3db0abd" \
-      "upstream_arm64_manifest=sha256:d87bb10e676f848a79e64e357ad19fcebe517e144cc8081f7afe8e570c6cbbc2" \
-      "source_sha256=2462a063cfdeeef328fb8053d8f1b140fc6b0039a88f3b4a74d8ab7f0b610bc0" \
+      "upstream_amd64_manifest=sha256:b8e6161dae5a570eeccb472f5cc09c0a7e47f03aed4793f7455fc8ad21157b4a" \
+      "upstream_arm64_manifest=sha256:86c9200194e541abfd366996d1b5c0118b680bb924d192172e34f3e83235821a" \
+      "source_sha256=610c6933195c9512d4b16f64e8ffbdd39dddc180b513ae4a623dc95158180b51" \
       "tubemap_commit=33b7a7e5df9f8052974ef8e6c689a031dac6e2c9" \
       "tubemap_sha256=a133a4d79dafafce6f67d0ea8dd90ab11f8ac893c63deed401c8d7a924df9b1f" \
       > /opt/vg/share/doc/vg/source.txt
 # Stable, small build probes only. Native runtime tests cover complete CLI and GUI.
 RUN set -eux; \
-    vg version > /tmp/vg-version.txt 2>&1; \
-    grep -Fx 'vg version v1.78.0 "Sharptooth"' /tmp/vg-version.txt; \
+    python3 /opt/vg/share/testdata/identity-probe.py; \
     { vg help 2>&1 || true; } | grep -F 'usage: vg <command> [options]'; \
     node --version; vg-tubemap --help; vg-resources list; \
     node --check /opt/vg/tubemap/src/server.mjs; \
     test -s /opt/vg/tubemap/build/index.html; \
-    test -s /opt/vg/tubemap/licenses/npm-inventory.json; \
-    rm -f /tmp/vg-version.txt
+    test -s /opt/vg/tubemap/licenses/npm-inventory.json
 WORKDIR /tmp
 ENV TAFFISH_ENV=TAFFISH TAFFISH_NAME=vg PYTHONDONTWRITEBYTECODE=1

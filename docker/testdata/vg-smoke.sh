@@ -31,13 +31,19 @@ grep -F $'S\t' graph.gfa >/dev/null
 vg index -t 1 -x graph.xg graph.vg > index.log 2>&1
 vg paths -x graph.xg -L > paths.txt 2> paths.log
 grep -Fx ref paths.txt >/dev/null
-stage=svg
-vg viz -x graph.xg -o graph.svg > viz.log 2>&1
-test -s graph.svg
-grep -F '<svg' graph.svg >/dev/null
+stage=unitigs-dedup
+vg gbwt -G /opt/vg/share/testdata/tiny.gfa --gbz-format -g tiny.gbz > gbwt.log 2>&1
+vg unitigs -t 1 -k 3 -g unitigs.gaf tiny.gbz > unitigs.fa 2> unitigs.log
+test -s unitigs.fa
+grep -F 'sp:i:' unitigs.gaf >/dev/null
+vg dedup -m 3000 graph.vg -o dedup.vg > dedup.log 2>&1
+vg paths -x graph.vg -F > before.fa 2>> dedup.log
+vg paths -x dedup.vg -F > after.fa 2>> dedup.log
+cmp before.fa after.fa
+python3 /opt/vg/share/testdata/giraffe-smoke.py
 stage=gfaz
 vg convert -t 1 -g -f /opt/vg/share/testdata/tiny.gfaz > tiny.gfa 2> gfaz.log
 grep -F $'S\t' tiny.gfa >/dev/null
 vg stats -z /opt/vg/share/testdata/tiny.gfaz > gfaz.stats.tsv 2>> gfaz.log
 grep -F nodes gfaz.stats.tsv >/dev/null
-printf 'vg-smoke PASS: construct, index, paths, SVG, GFAz\n'
+printf 'vg-smoke PASS: construct, index, paths, unitigs, dedup, GFAz\n'
