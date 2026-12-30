@@ -8,6 +8,16 @@ vg builds and indexes genome variation graphs and maps sequencing reads to them.
 
 **[Installation](#installation) · [Data and Databases](#data-and-databases) · [Quick Start](#quick-start) · [Usage](#usage) · [Web Interface](#web-interface) · [Inputs and Outputs](#inputs-and-outputs) · [Citation](#license-and-citation)**
 
+## What's Included
+
+vg 1.79.0 includes the following entry points for working with variation graphs. Select one by name after the launcher.
+
+- **Command line** — `vg` is the default. Choose operations as subcommands. This release removes the old `viz` subcommand.
+- **Browser viewer** — `vg-tubemap` starts Sequence Tube Map with SVG export. Keep the service private because it has no login or TLS. Remote URL downloads are off by default.
+- **Graph data** — `vg-resources` manages separate GFA downloads. The HPRC 1.0 catalog supplies raw graphs. Ready-made vg indexes are separate.
+- **Commands and files** — `vg help` lists subcommands. `samtools`, `bgzip` and `tabix` are separate executables.
+- **Benchmark scripts** — Scripts under `/vg/scripts` may require R, Julia or site-specific software that is absent from this image.
+
 ## Installation
 
 New to TAFFISH? [Install TAFFISH](https://github.com/taffish/taffish-docs/blob/main/en/quick-start.en.md#install-taffish) and prepare a supported container backend first.
