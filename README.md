@@ -2,9 +2,14 @@
 
 vg builds and indexes genome variation graphs and maps sequencing reads to them.
 
-> If you use TAFFISH in your research, please [cite the TAFFISH paper](https://doi.org/10.1093/bioinformatics/btag825).
+vg is developed by the [vg project](https://github.com/vgteam/vg). [TAFFISH](https://taffish.com) maintains this package and its container images.
 
-**TAFFISH Tool** · `vg` · `1.79.0-r1` · [Upstream](https://github.com/vgteam/vg) · [TAFFISH Hub](https://taffish.github.io/en/apps/vg/1.79.0-r1/)
+> If you find TAFFISH useful in your research, please [cite our paper](https://doi.org/10.1093/bioinformatics/btag825).
+
+**TAFFISH Tool** · `vg` · `1.79.0-r1`
+
+📖 **Documentation** — Find installation instructions and package help on [TAFFISH Hub](https://taffish.github.io/en/apps/vg/1.79.0-r1/).\
+📦 **Container images** — Available on [Docker Hub](https://hub.docker.com/r/taffish/vg) and [GHCR](https://github.com/taffish/vg/pkgs/container/vg).
 
 **[Installation](#installation) · [Data and Databases](#data-and-databases) · [Quick Start](#quick-start) · [Usage](#usage) · [Web Interface](#web-interface) · [Inputs and Outputs](#inputs-and-outputs) · [Citation](#license-and-citation)**
 
