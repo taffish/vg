@@ -8,7 +8,7 @@ vg is developed by the [vg project](https://github.com/vgteam/vg). [TAFFISH](htt
 
 **TAFFISH Tool** · `vg` · `1.79.0-r1`
 
-📖 **Documentation** — Find installation instructions and package help on [TAFFISH Hub](https://taffish.github.io/en/apps/vg/1.79.0-r1/).\
+📖 **Usage guide** — See how to install and use this version on [TAFFISH Hub](https://taffish.github.io/en/apps/vg/1.79.0-r1/).\
 📦 **Container images** — Available on [Docker Hub](https://hub.docker.com/r/taffish/vg) and [GHCR](https://github.com/taffish/vg/pkgs/container/vg).
 
 **[Installation](#installation) · [Data and Databases](#data-and-databases) · [Quick Start](#quick-start) · [Usage](#usage) · [Web Interface](#web-interface) · [Inputs and Outputs](#inputs-and-outputs) · [Citation](#license-and-citation)**
